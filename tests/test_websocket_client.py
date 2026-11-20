@@ -11,6 +11,11 @@ That is not hypothetical. The launcher wrote the address under the
 variable's old name for several commits after it was renamed, so every
 cfts experiment ran disconnected, and nothing said so.
 '''
+import asyncio
+import json
+import logging
+import threading
+
 import enaml
 import pytest
 
@@ -79,3 +84,62 @@ def test_failed_connection_leaves_nothing_to_join(plugin):
     with pytest.raises(RuntimeError):
         plugin.start_thread()
     plugin._disconnect()
+
+
+def _started(plugin):
+    '''
+    Stand in for `start_thread` having started the connection thread, which
+    is all `_send_message` needs to know. No network is involved.
+    '''
+    plugin.thread = threading.current_thread()
+
+
+def _relayed_events(plugin):
+    '''Run the loop so queued sends happen, and return the event names.'''
+    plugin.loop.run_until_complete(asyncio.sleep(0))
+    events = []
+    while not plugin.send_queue.empty():
+        events.append(json.loads(plugin.send_queue.get_nowait())['event'])
+    return events
+
+
+def test_messages_relayed_before_connection_are_sent_on_connection(plugin):
+    '''
+    The race this guards against: `plugins_started` is relayed while the
+    websocket.start action is still connecting, and used to be lost.
+    '''
+    _started(plugin)
+    plugin.send_message({'event': 'plugins_started'})
+    plugin.send_message({'event': 'experiment_start'})
+    assert len(plugin.pending) == 2
+    assert _relayed_events(plugin) == []
+
+    plugin.connected()
+
+    assert len(plugin.pending) == 0
+    assert _relayed_events(plugin) == ['plugins_started', 'experiment_start']
+
+
+def test_messages_after_connection_are_sent_directly(plugin):
+    _started(plugin)
+    plugin.connected()
+    plugin.send_message({'event': 'experiment_end'})
+    assert len(plugin.pending) == 0
+    assert _relayed_events(plugin) == ['experiment_end']
+
+
+def test_no_address_discards_messages_rather_than_holding_them(plugin):
+    plugin.uri = ''
+    plugin.start_thread()
+    plugin.send_message({'event': 'experiment_start'})
+    assert len(plugin.pending) == 0
+
+
+def test_message_sent_without_connection_thread_is_logged(plugin, caplog):
+    '''
+    A message that cannot be sent at all must say so, instead of vanishing.
+    '''
+    plugin.link_up = True
+    with caplog.at_level(logging.WARNING):
+        plugin.send_message({'event': 'plugins_started'})
+    assert 'Dropping websocket message' in caplog.text

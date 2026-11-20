@@ -25,8 +25,9 @@ from psi.core.experiment_action import (
     ExperimentState
 )
 from psi.core.experiment_action import (
-    CALIBRATION_START_WEIGHT, CONFIGURE_ENGINES_WEIGHT, DEFAULT_WEIGHT,
-    FLUSH_STORES_WEIGHT, START_ENGINES_WEIGHT, STOP_ENGINES_WEIGHT,
+    CALIBRATION_START_WEIGHT, CONFIGURE_ENGINES_WEIGHT, CONNECT_WEBSOCKET_WEIGHT,
+    DEFAULT_WEIGHT, FLUSH_STORES_WEIGHT, START_ENGINES_WEIGHT,
+    STOP_ENGINES_WEIGHT,
 )
 
 from .controller_commands import get_hw_ai_choices, get_hw_ao_choices

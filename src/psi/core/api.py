@@ -12,8 +12,9 @@ from .experiment_action import (
     ExperimentEvent, ExperimentState,
 )
 from .experiment_action import (
-    CALIBRATION_START_WEIGHT, CONFIGURE_ENGINES_WEIGHT, DEFAULT_WEIGHT,
-    FLUSH_STORES_WEIGHT, START_ENGINES_WEIGHT, STOP_ENGINES_WEIGHT,
+    CALIBRATION_START_WEIGHT, CONFIGURE_ENGINES_WEIGHT, CONNECT_WEBSOCKET_WEIGHT,
+    DEFAULT_WEIGHT, FLUSH_STORES_WEIGHT, START_ENGINES_WEIGHT,
+    STOP_ENGINES_WEIGHT,
 )
 from .metadata_item import MetadataItem
 from .preferences import ItemPreferences, PluginPreferences, Preferences

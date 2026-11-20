@@ -24,6 +24,11 @@ from psi.util import get_dependencies
 #: Weight of an action that doesn't set one.
 DEFAULT_WEIGHT = 50
 
+#: `plugins_started`: connect to the launcher (`websocket.start`) before the
+#: other actions for that event. Events are relayed to the launcher only once
+#: this connection is up, so this must not wait on the other plugins' setup.
+CONNECT_WEBSOCKET_WEIGHT = 10
+
 #: `experiment_prepare`: start the calibration
 #: (`psi.controller.calibration.start`).
 CALIBRATION_START_WEIGHT = 10

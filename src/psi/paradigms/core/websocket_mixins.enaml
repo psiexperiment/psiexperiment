@@ -2,6 +2,7 @@
 log = logging.getLogger(__name__)
 
 import asyncio
+from collections import deque
 from functools import partial
 import json
 import os
@@ -9,7 +10,7 @@ import re
 import threading
 from urllib.parse import urlparse
 
-from atom.api import Callable, Property, Str, Typed, Value, set_default
+from atom.api import Bool, Callable, Property, Str, Typed, Value, set_default
 from enaml.application import deferred_call
 from enaml.workbench.api import Extension, Plugin
 from enaml.workbench.core.api import Command
@@ -19,7 +20,8 @@ from websockets.asyncio.server import serve
 from websockets.asyncio.client import connect
 
 from psi import get_config
-from psi.controller.api import EventLogger, ExperimentAction, ExperimentEvent
+from psi.controller.api import (CONNECT_WEBSOCKET_WEIGHT, EventLogger,
+                                ExperimentAction, ExperimentEvent)
 from psi.core.enaml.api import ExperimentManifest
 
 
@@ -214,7 +216,10 @@ class BaseWebsocketPlugin(Plugin):
         if self.thread is None:
             # Nothing is running the loop, so a queued message would
             # never be sent and the queue would grow for the length of
-            # the experiment.
+            # the experiment. Say so: a silent drop here once lost the
+            # launcher's plugins_started and the sequence never autostarted.
+            log.warning('Dropping websocket message; no connection thread is '
+                        'running: %r', message)
             return
         self.loop.call_soon_threadsafe(self.send_queue.put_nowait, message)
 
@@ -280,8 +285,47 @@ class WebsocketClientPlugin(BaseWebsocketPlugin):
     #: Whatever the connection attempt raised, or None.
     error = Value()
 
+    #: Messages relayed before the connection is up. Experiment events can be
+    #: relayed while the websocket.start action is still connecting, so they
+    #: are held here and sent once the connection is up.
+    pending = Value()
+
+    #: Set once the connection is up and the held messages have been sent.
+    link_up = Bool(False)
+
+    #: Set when no address was supplied. Nothing will ever connect, so messages
+    #: are discarded rather than held.
+    offline = Bool(False)
+
+    #: Guards `pending`, `link_up` and the flush in `connected`.
+    lock = Value()
+
     def _default_attempted(self):
         return threading.Event()
+
+    def _default_pending(self):
+        return deque()
+
+    def _default_lock(self):
+        return threading.Lock()
+
+    def _send_message(self, message):
+        with self.lock:
+            if self.offline:
+                return
+            if not self.link_up:
+                self.pending.append(message)
+                return
+            super()._send_message(message)
+
+    def connected(self):
+        # Called on the client thread once the connection is up, so messages
+        # held until now go out in the order they were relayed.
+        with self.lock:
+            self.link_up = True
+            while self.pending:
+                super()._send_message(self.pending.popleft())
+        super().connected()
 
     def start_thread(self):
         if not self.uri:
@@ -291,6 +335,7 @@ class WebsocketClientPlugin(BaseWebsocketPlugin):
             # failing or spewing a traceback from a daemon thread.
             log.warning('No websocket server address was supplied, so this '
                         'experiment will not report to a launcher.')
+            self.offline = True
             return
 
         self.thread = threading.Thread(target=WebsocketClient, args=(self,),
@@ -350,6 +395,7 @@ enamldef BaseWebsocketManifest(ExperimentManifest): manifest:
         ExperimentAction:
             event = 'plugins_started'
             command = 'websocket.start'
+            weight = CONNECT_WEBSOCKET_WEIGHT
 
         EventLogger:
             command = 'websocket.send_experiment_event'
