@@ -1,5 +1,7 @@
+import ast
 import logging
 log = logging.getLogger(__name__)
+import warnings
 
 import numpy as np
 
@@ -530,10 +532,29 @@ class FileParameter(Parameter):
     dtype = set_default('U')
 
     def _get_expression(self):
-        return '"{}"'.format(self.path)
+        # repr escapes backslashes, so Windows paths stay valid Python.
+        return repr(self.path)
 
     def _set_expression(self, expression):
-        self.path = expression.strip('\"\'')
+        # Accept a Python string literal (including r'...') or a bare path,
+        # with or without the quotes. A typed Windows path in quotes is not
+        # a literal ("\U" is an error) or evaluates to the wrong path ("\n"
+        # becomes a newline), so those are taken as typed. literal_eval only
+        # parses literals (it never runs code), but odd input can raise more
+        # than ValueError/SyntaxError (e.g., TypeError for "{[]: 1}", or
+        # RecursionError/MemoryError for deeply nested input). An invalid
+        # escape (e.g., "\d" in "C:\data") only warns for now, and will be an
+        # error in a future Python; make it one now, so the path is taken as
+        # typed and no SyntaxWarning is shown.
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter('error', SyntaxWarning)
+                path = ast.literal_eval(expression)
+        except Exception:
+            path = None
+        if not isinstance(path, str) or not path.isprintable():
+            path = expression.strip().strip('\"\'')
+        self.path = path
 
     @observe('path')
     def _notify_update(self, event):

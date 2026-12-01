@@ -89,9 +89,43 @@ def test_bool_parameter_dtype():
 
 def test_file_parameter_expression_roundtrip():
     p = FileParameter(name='source', path='/tmp/data.bin')
-    assert p.expression == '"/tmp/data.bin"'
+    assert p.expression == "'/tmp/data.bin'"
     p.expression = '"/other/path"'
     assert p.path == '/other/path'
+
+
+@pytest.mark.parametrize('expression', [
+    r'C:\Users\data\playlist.csv',
+    r'"C:\Users\data\playlist.csv"',
+    r"'C:\Users\data\playlist.csv'",
+    r'r"C:\Users\data\playlist.csv"',
+    r'"C:\\Users\\data\\playlist.csv"',
+])
+def test_file_parameter_windows_path(expression):
+    # A typed Windows path, quoted or not, used to give an expression that is
+    # not valid Python ("\U" is an escape).
+    p = FileParameter(name='source')
+    p.expression = expression
+    assert p.path == r'C:\Users\data\playlist.csv'
+    assert eval(p.expression) == p.path
+
+
+def test_file_parameter_expression_not_a_string():
+    # Literals that are not strings, or that literal_eval rejects with
+    # something other than ValueError/SyntaxError, are taken as typed.
+    p = FileParameter(name='source')
+    for expression in ['{[]: 1}', '42', '[1, 2]']:
+        p.expression = expression
+        assert p.path == expression
+
+
+@pytest.mark.filterwarnings('error')
+def test_file_parameter_path_with_escape():
+    # "\n" is a valid escape (a newline) and "\d" an invalid one (a
+    # SyntaxWarning, to become an error); either way the path is as typed.
+    p = FileParameter(name='source')
+    p.expression = r'"C:\data\new.csv"'
+    assert p.path == r'C:\data\new.csv'
 
 
 def test_enum_parameter_invalid_expression_raises():
