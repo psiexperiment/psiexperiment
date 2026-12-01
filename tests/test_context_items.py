@@ -110,6 +110,18 @@ def test_file_parameter_windows_path(expression):
     assert eval(p.expression) == p.path
 
 
+def test_file_parameter_preferences():
+    # Regression: overriding `expression` dropped its preference tag, so the
+    # path was never saved.
+    p = FileParameter(name='source', path=r'C:\data\playlist.csv')
+    preferences = p.get_preferences()
+    assert preferences['path'] == r'C:\data\playlist.csv'
+    assert 'expression' not in preferences
+    q = FileParameter(name='source')
+    q.set_preferences(preferences)
+    assert q.path == r'C:\data\playlist.csv'
+
+
 def test_file_parameter_expression_not_a_string():
     # Literals that are not strings, or that literal_eval rejects with
     # something other than ValueError/SyntaxError, are taken as typed.

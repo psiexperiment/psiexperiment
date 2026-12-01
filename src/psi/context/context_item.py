@@ -525,7 +525,8 @@ class MultiSelectParameter(Parameter):
 class FileParameter(Parameter):
 
     expression = Property().tag(transient=True)
-    path = d_(Str())
+    # Saved in place of `expression` (as `EnumParameter` saves `selected`).
+    path = d_(Str()).tag(preference=True)
     file_mode = d_(Enum('any_file', 'existing_file', 'directory'))
     current_path = d_(Str())
     name_filters = d_(List(Str()))
