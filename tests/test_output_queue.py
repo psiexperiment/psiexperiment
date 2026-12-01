@@ -224,6 +224,17 @@ def test_add_factory_checks_range(queued_epoch_output):
     assert queued_epoch_output.queue.count_factories() == 0
 
 
+# -------- pausable --------
+
+def test_output_that_cannot_be_paused(queued_epoch_output):
+    queued_epoch_output.pausable = False
+    queued_epoch_output.queue.append(np.ones(10), 1)
+    queued_epoch_output.activate(0)
+    with pytest.raises(ValueError, match='cannot be paused'):
+        queued_epoch_output.pause(0.1)
+    assert not queued_epoch_output.paused
+
+
 # -------- start_output --------
 
 @pytest.mark.parametrize('kwargs', [

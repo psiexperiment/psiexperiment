@@ -462,6 +462,12 @@ class QueuedEpochOutput(EpochOutput):
 
     complete = d_(Event(), writable=False)
 
+    #: Can the output be paused? Pausing cancels the trial that is playing
+    #: and plays it again from the start on resume, which makes no sense for
+    #: long trials (e.g., an hour of speech). If False, the toolbar has no
+    #: pause button for this output and `pause` raises an error.
+    pausable = d_(Bool(True)).tag(metadata=True)
+
     event_notifiers = Dict()
 
     def _default_event_notifiers(self):
@@ -486,6 +492,8 @@ class QueuedEpochOutput(EpochOutput):
         buffer from `time` (see `output_pause`) so samples already buffered
         beyond that point are silenced.
         '''
+        if not self.pausable:
+            raise ValueError(f'Output {self.name} cannot be paused')
         self.queue.pause(time)
         self._offset = round(time * self.fs)
         super().pause(time)
