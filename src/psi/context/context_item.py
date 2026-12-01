@@ -527,10 +527,28 @@ class FileParameter(Parameter):
     expression = Property().tag(transient=True)
     # Saved in place of `expression` (as `EnumParameter` saves `selected`).
     path = d_(Str()).tag(preference=True)
+    #: What the picker asks for: a file that exists, any file (e.g., one to
+    #: be written) or a folder.
     file_mode = d_(Enum('any_file', 'existing_file', 'directory'))
+    #: Where the picker starts when no path has been chosen yet.
     current_path = d_(Str())
+    #: File types the picker offers (e.g., ``['Playlists (*.csv)']``).
     name_filters = d_(List(Str()))
     dtype = set_default('U')
+
+    def browse_start(self):
+        '''
+        Where the file picker starts: the chosen path (its folder if it does
+        not exist yet), otherwise `current_path`.
+        '''
+        from pathlib import Path
+        if self.path:
+            path = Path(self.path)
+            if path.exists():
+                return str(path)
+            if path.parent.is_dir():
+                return str(path.parent)
+        return self.current_path
 
     def _get_expression(self):
         # repr escapes backslashes, so Windows paths stay valid Python.

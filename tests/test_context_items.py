@@ -295,3 +295,66 @@ def test_level_parameter_label():
     assert item.label == 'tone level (dB SPL)'
     declared = LevelParameter(name='level', level_unit='dB re 1 Vrms')
     assert declared.label == 'level (dB re 1 Vrms)'
+
+
+def test_file_parameter_browse_start(tmp_path):
+    existing = tmp_path / 'playlist.csv'
+    existing.write_text('')
+    p = FileParameter(name='source', current_path=str(tmp_path / 'default'))
+    # Nothing chosen yet.
+    assert p.browse_start() == str(tmp_path / 'default')
+    p.path = str(existing)
+    assert p.browse_start() == str(existing)
+    # A file that is not there yet starts in its folder.
+    p.path = str(tmp_path / 'new.csv')
+    assert p.browse_start() == str(tmp_path)
+    p.path = str(tmp_path / 'missing' / 'new.csv')
+    assert p.browse_start() == str(tmp_path / 'default')
+
+
+@pytest.mark.parametrize('file_mode, dialog', [
+    ('existing_file', 'get_open_file_name'),
+    ('any_file', 'get_save_file_name'),
+    ('directory', 'get_existing_directory'),
+])
+def test_file_parameter_browse(monkeypatch, file_mode, dialog):
+    import enaml
+    with enaml.imports():
+        from psi.context import context_item_view
+
+    calls = []
+
+    class FakeDialog:
+        def __getattr__(self, name):
+            def picker(parent, **kwargs):
+                calls.append((name, kwargs))
+                return 'C:/data/picked'
+            return picker
+
+    monkeypatch.setattr(context_item_view, 'FileDialogEx', FakeDialog())
+    p = FileParameter(name='source', file_mode=file_mode,
+                      current_path='C:/start',
+                      name_filters=['Playlists (*.csv)'])
+    context_item_view.browse_file(None, p)
+    assert p.path == 'C:/data/picked'
+    name, kwargs = calls[0]
+    assert name == dialog
+    assert kwargs['current_path'] == 'C:/start'
+    if file_mode != 'directory':
+        assert kwargs['name_filters'] == ['Playlists (*.csv)']
+
+
+def test_file_parameter_browse_cancelled(monkeypatch):
+    import enaml
+    with enaml.imports():
+        from psi.context import context_item_view
+
+    class Cancelled:
+        @staticmethod
+        def get_open_file_name(parent, **kwargs):
+            return ''
+
+    monkeypatch.setattr(context_item_view, 'FileDialogEx', Cancelled)
+    p = FileParameter(name='source', file_mode='existing_file', path='keep')
+    context_item_view.browse_file(None, p)
+    assert p.path == 'keep'

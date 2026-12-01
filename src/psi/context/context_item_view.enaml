@@ -26,8 +26,9 @@ from atom.api import Typed
 from enaml.application import deferred_call
 from enaml.core.api import Conditional, DynamicTemplate, Looper
 from enaml.layout.api import align, grid, hbox, spacer
-from enaml.widgets.api import (Container, Field, CheckBox, Label, HGroup,
-                               PushButton, PopupView, Form, ObjectCombo, VGroup)
+from enaml.widgets.api import (Container, Field, CheckBox, FileDialogEx,
+                               Label, HGroup, PushButton, PopupView, Form,
+                               ObjectCombo, VGroup)
 from enaml.validator import Validator
 
 from psi.core.enaml.editable_table_widget import ListTable
@@ -257,6 +258,50 @@ template WidgetTemplate(context_item, MemberType: EnumParameter):
         enabled << context_item.editable
         tool_tip << get_tool_tip(context_item.name, context_item.info)
 
+
+
+def browse_file(parent, context_item):
+    '''
+    Ask for a file (or folder, see `FileParameter.file_mode`) and set the
+    path of `context_item` to it. Cancelling leaves the path as it was.
+    '''
+    kwargs = {'current_path': context_item.browse_start()}
+    if context_item.file_mode == 'directory':
+        path = FileDialogEx.get_existing_directory(parent, **kwargs)
+    else:
+        kwargs['name_filters'] = list(context_item.name_filters)
+        if context_item.file_mode == 'existing_file':
+            path = FileDialogEx.get_open_file_name(parent, **kwargs)
+        else:
+            path = FileDialogEx.get_save_file_name(parent, **kwargs)
+    if path:
+        context_item.path = path
+
+
+template WidgetTemplate(context_item, MemberType: FileParameter):
+    '''
+    Default template for FileParameter providing a field with the path and a
+    button that opens a file (or folder) picker. The field edits the path
+    itself, so it is typed without quotes.
+    '''
+    HGroup:
+        spacing = 2
+        padding = 0
+        align_widths = False
+        Field:
+            text := context_item.path
+            placeholder = 'Select a folder' \
+                if context_item.file_mode == 'directory' else 'Select a file'
+            submit_triggers = ['lost_focus', 'return_pressed']
+            enabled << context_item.editable
+            tool_tip << get_tool_tip(context_item.name, context_item.info)
+        PushButton: browse:
+            text = '…'
+            constraints = [browse.width == 24]
+            tool_tip = 'Browse'
+            enabled << context_item.editable
+            clicked ::
+                browse_file(self, context_item)
 
 
 template WidgetTemplate(context_item, MemberType: MultiSelectParameter):
