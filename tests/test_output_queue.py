@@ -198,3 +198,41 @@ def test_queued_output_pause_resume():
         pytest.approx([1.0, 1.2, 1.4, 1.6, 1.8])
     resumed_t0 = [i['t0'] for i in added if i['t0'] >= 3.5]
     assert resumed_t0[:3] == pytest.approx([3.5, 3.7, 3.9])
+
+
+# -------- start_output --------
+
+@pytest.mark.parametrize('kwargs', [
+    {'delay': 'lead_in'},
+    {'delay': 'lead_in', 'clear_delay': 'lead_in'},
+    {'delay': 0.25},
+])
+def test_start_output_delay_from_context(kwargs):
+    # `delay` (and `clear_delay`) can name a context item. Naming one in
+    # `delay` alone used to fail, since `clear_delay` defaulted to the name.
+    from psi.controller.output_commands import start_output
+
+    fs = 1000
+    engine = BufferedEngine()
+    channel = HardwareAOChannel(fs=fs, parent=engine,
+                                calibration=FlatCalibration.as_attenuation())
+    engine.add_channel(channel)
+    output = QueuedEpochOutput(name='q')
+    output.queue = FIFOSignalQueue()
+    channel.add_output(output)
+    output.queue.append(np.ones(100), 1)
+
+    events = []
+    context = SimpleNamespace(get_value={'lead_in': 0.25}.__getitem__)
+    controller = SimpleNamespace(
+        invoke_actions=lambda name, ts=None, **kw: events.append((name, ts)))
+    plugins = {'psi.context': context, 'psi.controller': controller}
+    workbench = SimpleNamespace(get_plugin=plugins.__getitem__)
+    event = SimpleNamespace(parameters={'timestamp': 0, **kwargs},
+                            workbench=workbench)
+    start_output(event, output)
+    engine.fill(1000)
+
+    np.testing.assert_array_equal(engine.written[:250], 0)
+    np.testing.assert_array_equal(engine.written[250:350], 1)
+    assert events[0] == ('q_start', 0.25)

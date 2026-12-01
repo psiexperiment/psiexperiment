@@ -215,20 +215,28 @@ def clear_synchronized(synchronized, event):
 
 def start_output(event, output):
     '''
+    delay : Seconds after `start` to start the output, or the name of the
+    context item that gives it.
+
     clear_delay : The time at which to stop the output if it's currently
-    active.
+    active (defaults to `delay`). May also name a context item.
     '''
     ts = event.parameters['timestamp']
     start = event.parameters.get('start', ts)
     delay = event.parameters.get('delay', 0)
     clear_delay = event.parameters.get('clear_delay', delay)
 
+    # Look names up before `delay` and `clear_delay` are compared or used.
+    context = None
+    if isinstance(delay, str) or isinstance(clear_delay, str):
+        context = event.workbench.get_plugin('psi.context')
+    if isinstance(delay, str):
+        delay = context.get_value(delay)
+    if isinstance(clear_delay, str):
+        clear_delay = context.get_value(clear_delay)
+
     if clear_delay > delay:
         raise ValueError('Delay for clearing buffer cannot be greater than delay')
-
-    if isinstance(delay, str):
-        context = event.workbench.get_plugin('psi.context')
-        delay = context.get_value(delay)
 
     # Is this a hack? If no timestamp is defined, then assume that the start
     # is 0 (e.g., in the case of experiment_prepare).
