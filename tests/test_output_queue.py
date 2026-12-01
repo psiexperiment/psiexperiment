@@ -200,6 +200,30 @@ def test_queued_output_pause_resume():
     assert resumed_t0[:3] == pytest.approx([3.5, 3.7, 3.9])
 
 
+# -------- add_factory --------
+
+def test_add_factory(queued_epoch_output):
+    from psiaudio.stim import FixedWaveform
+    fs = queued_epoch_output.fs
+    factory = FixedWaveform(fs, np.ones(10))
+    key = queued_epoch_output.add_factory(factory, 2, 0.5, {'name': 'a'})
+    info = queued_epoch_output.queue.get_info(key)
+    assert info['trials'] == 2
+    assert info['duration'] == pytest.approx(10 / fs)
+    assert info['metadata'] == {'name': 'a'}
+
+
+def test_add_factory_checks_range(queued_epoch_output):
+    from psiaudio.stim import FixedWaveform
+    from psi.controller.api import ChannelOutOfRange
+    fs = queued_epoch_output.fs
+    queued_epoch_output.channel.max_range = (-1, 1)
+    factory = FixedWaveform(fs, np.full(10, 2.0))
+    with pytest.raises(ChannelOutOfRange):
+        queued_epoch_output.add_factory(factory, 1, 0)
+    assert queued_epoch_output.queue.count_factories() == 0
+
+
 # -------- start_output --------
 
 @pytest.mark.parametrize('kwargs', [

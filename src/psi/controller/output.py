@@ -544,11 +544,6 @@ class QueuedEpochOutput(EpochOutput):
 
         factory = initialize_factory(self, self.token, context)
 
-        sf = factory.max_amplitude() * 1.01
-        if sf > self.channel.max_range[1]:
-            from .channel import ChannelOutOfRange
-            raise ChannelOutOfRange(sf, self.channel.max_range[1])
-
         duration = factory.get_duration()
         if total_duration is not None:
             iti_duration = total_duration - duration
@@ -556,9 +551,39 @@ class QueuedEpochOutput(EpochOutput):
                 raise ValueError(f'ITI duratation cannot be negative. '
                                  f'Requested total duration of signal is {total_duration} '
                                  f'but minimum duration is {duration}.')
-        key = self.queue.append(factory, averages, iti_duration, duration,
-                                setting.copy())
+        key = self.add_factory(factory, averages, iti_duration, setting.copy())
         return key, factory
+
+    def add_factory(self, factory, averages, iti_duration, metadata=None):
+        '''
+        Queue a waveform factory built by the caller (rather than from the
+        output's token, as `add_setting` does).
+
+        Checks that the factory fits within the channel's range.
+
+        Parameters
+        ----------
+        factory : psiaudio.stim.Waveform
+            Factory to queue (the queue plays a copy of it).
+        averages : int
+            Number of trials.
+        iti_duration : {float, iterable of float}
+            Silence (s) after each trial.
+        metadata : {None, dict}
+            Passed with each trial's queue events (e.g., to `ExtractEpochs`
+            or the event log).
+
+        Returns
+        -------
+        key : str
+            The queue's key for the factory.
+        '''
+        sf = factory.max_amplitude() * 1.01
+        if sf > self.channel.max_range[1]:
+            from .channel import ChannelOutOfRange
+            raise ChannelOutOfRange(sf, self.channel.max_range[1])
+        return self.queue.append(factory, averages, iti_duration,
+                                 factory.get_duration(), metadata)
 
     def activate(self, offset):
         log.debug('Activating output at %d', offset)
