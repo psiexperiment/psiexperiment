@@ -56,3 +56,20 @@ def test_row_during_prepare_lands_after_header(tmpdir):
     threads[0].join()
     store.flush()
     assert list(pd.read_csv(store.get_filename()).event) == ['early', 'late']
+
+
+def test_table_store_bids_tsv(tmpdir):
+    store = TableStore(name='events', separator='\t', extension='.tsv',
+                       na_rep='n/a')
+    store.set_base_path(tmpdir, is_temp=False)
+    store.prepare()
+    store.process_table({'onset': 1.5, 'duration': 2.0, 'value': None})
+    store.process_table({'onset': 5.0, 'duration': 2.0, 'value': 3})
+    store.flush()
+    filename = store.get_filename()
+    assert filename.name == 'events.tsv'
+    lines = filename.read_text().splitlines()
+    assert lines[0] == 'onset\tduration\tvalue'
+    assert lines[1] == '1.5\t2.0\tn/a'
+    df = pd.read_csv(filename, sep='\t', na_values='n/a')
+    assert list(df.onset) == [1.5, 5.0]

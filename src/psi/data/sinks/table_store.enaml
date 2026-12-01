@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from functools import partial
 from threading import RLock
 
-from atom.api import Bool, ContainerList, Value
+from atom.api import Bool, ContainerList, Str, Value
 from enaml.core.api import Conditional, d_
 from enaml.workbench.api import Extension
 from enaml.workbench.core.api import Command
@@ -28,6 +28,14 @@ class TableStore(BaseStore):
     # Allow user to specify columns?
     select_visible_columns = d_(Bool(True))
 
+    #: Column separator and file extension (e.g., '\t' and '.tsv' for a BIDS
+    #: events file).
+    separator = d_(Str(','))
+    extension = d_(Str('.csv'))
+
+    #: Written for missing values (BIDS uses 'n/a').
+    na_rep = d_(Str(''))
+
     _data = ContainerList()
     _store = Value()
     _columns = Value()
@@ -39,7 +47,7 @@ class TableStore(BaseStore):
     _lock = Value(factory=RLock)
 
     def get_filename(self):
-        return super().get_filename(self.name, '.csv')
+        return super().get_filename(self.name, self.extension)
 
     def prepare(self):
         if not self.save_data:
@@ -72,7 +80,8 @@ class TableStore(BaseStore):
             header = True
 
         csv_string = df.to_csv(index=False, header=header,
-                               lineterminator='\n')
+                               lineterminator='\n', sep=self.separator,
+                               na_rep=self.na_rep)
         self._store.write(csv_string)
         if flush:
             self.flush()
