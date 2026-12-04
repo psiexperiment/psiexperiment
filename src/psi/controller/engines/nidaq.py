@@ -240,6 +240,13 @@ class NIDAQHardwareAOChannel(NIDAQGeneralMixin, NIDAQTimingMixin,
     #: particular device
     TERMINAL_MODES = 'pseudodifferential', 'differential', 'RSE'
 
+    #: NI analog outputs top out at +/-10 V. Without a finite limit here,
+    #: stimuli are not checked against the channel's range before they play
+    #: (see `QueuedEpochOutput.add_factory` and cfts's `check_range`), and
+    #: one that is too loud fails mid-experiment when DAQmx refuses to write
+    #: it. Set it lower in the IO manifest for a device with a smaller range.
+    max_range = set_default((-10.0, 10.0))
+
     #: Terminal mode
     terminal_mode = d_(Enum(*TERMINAL_MODES)).tag(metadata=True)
 
@@ -457,8 +464,14 @@ def hw_ao_helper(cb, task, event_type, cb_samples, cb_data):
         log.info('NIDAQmx task ID %r exiting because engine halted', task)
         mx.DAQmxStopTask(task)
     except Exception as e:
+        # Hand off to the GUI thread rather than calling sys.excepthook here,
+        # for the same reasons as in hw_input_helper. Calling it here also
+        # left this DAQmx callback blocked until psi.controller.stop had run
+        # on the dispatcher, which clears this very task (DAQmxClearTask
+        # waits for the callback to return), so the experiment never stopped
+        # and no error was shown.
         exc_info = type(e), e, e.__traceback__
-        sys.excepthook(*exc_info)
+        deferred_call(sys.excepthook, *exc_info)
     return 0
 
 
@@ -1116,7 +1129,8 @@ def halt_on_error(f):
                 for cb in self._callbacks.get('done', []):
                     cb()
             except Exception:
-                pass
+                log.exception('Error while halting %s after a failed %s',
+                              self.name, f.__name__)
             # Be sure to raise the exception so it can be recaptured by our
             # custom excepthook handler
             raise
