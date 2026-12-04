@@ -13,4 +13,5 @@ with enaml.imports():
 
 from .plugin import PSIPlugin
 from .util import (load_enaml_module_from_file, load_manifests,
-                   load_manifest_from_file, make_color)
+                   load_manifest_from_file, make_color,
+                   observe_until_destroyed)

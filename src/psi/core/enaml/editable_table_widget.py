@@ -43,12 +43,32 @@ class QDelegate(QStyledItemDelegate):
 
 
 class QEditableTableModel(QAbstractTableModel):
+    '''
+    Qt model that reads and writes the data of an `EditableTable`.
+
+    Qt can call the model while the table's widget is being torn down, after
+    the table itself has been destroyed. Once an enaml object is destroyed,
+    the only thing enaml guarantees about it is that `is_destroyed` is True:
+    calling its methods (many of which are written in enaml, e.g. a
+    `get_row_label` override) is undefined behavior. So every method checks
+    `table_alive` first and, once the table is gone, answers as if the table
+    were empty.
+    '''
 
     def __init__(self, interface, **kw):
         self.interface = interface
         super().__init__(**kw)
 
+    @property
+    def table_alive(self):
+        '''
+        True while the table exists and has not been destroyed.
+        '''
+        return self.interface is not None and not self.interface.is_destroyed
+
     def headerData(self, section, orientation, role):
+        if not self.table_alive:
+            return
         if role == Qt.TextAlignmentRole:
             if orientation == Qt.Horizontal:
                 return int(Qt.AlignHCenter | Qt.AlignVCenter)
@@ -60,24 +80,31 @@ class QEditableTableModel(QAbstractTableModel):
                 return str(self.interface.get_row_label(section))
 
     def flags(self, index):
+        if not self.table_alive:
+            return Qt.NoItemFlags
         flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
         if self.interface.editable:
             flags = flags | Qt.ItemIsEditable
         return flags
 
     def cellColor(self, index):
+        if not self.table_alive:
+            return make_color('white')
         r = index.row()
         c = index.column()
         color_name = self.interface.get_cell_color(r, c)
         return make_color(color_name)
 
     def cellFrac(self, index):
+        if not self.table_alive:
+            # Nothing to shade.
+            return 0
         r = index.row()
         c = index.column()
         return self.interface.get_cell_frac(r, c)
 
     def data(self, index, role):
-        if not index.isValid():
+        if not self.table_alive or not index.isValid():
             return
         elif role in (Qt.DisplayRole, Qt.EditRole):
             r = index.row()
@@ -85,6 +112,8 @@ class QEditableTableModel(QAbstractTableModel):
             return self.interface._get_data(r, c)
 
     def setData(self, index, value, role):
+        if not self.table_alive:
+            return False
         with self.interface.live_edit:
             r = index.row()
             c = index.column()
@@ -93,6 +122,8 @@ class QEditableTableModel(QAbstractTableModel):
             return True
 
     def removeRows(self, row, count, index):
+        if not self.table_alive:
+            return False
         with self.interface.live_edit:
             self.beginRemoveRows(index, row, row)
             self.interface._remove_row(row)
@@ -100,6 +131,8 @@ class QEditableTableModel(QAbstractTableModel):
             return True
 
     def insertRows(self, row, count, index):
+        if not self.table_alive:
+            return False
         with self.interface.live_edit:
             self.beginInsertRows(index, row, row)
             self.interface._insert_row(row)
@@ -107,16 +140,18 @@ class QEditableTableModel(QAbstractTableModel):
             return True
 
     def columnCount(self, index=QModelIndex()):
-        if self.interface is None:
+        if not self.table_alive:
             return 0
         return len(self.interface.get_columns())
 
     def rowCount(self, index=QModelIndex()):
-        if self.interface is None:
+        if not self.table_alive:
             return 0
         return len(self.interface.get_rows())
 
     def sort(self, column_index, order):
+        if not self.table_alive:
+            return
         ascending = order == Qt.AscendingOrder
         self.interface.sort_rows(column_index, ascending)
 
@@ -165,6 +200,9 @@ class QEditableTableView(QTableView):
             self.setFixedHeight(total_height)
 
     def _selection_changed(self, selected, deselected):
+        # Qt clears the selection as the widget is torn down.
+        if not self.model.table_alive:
+            return
         locations = []
         selection_model = self.selectionModel()
         for index in selection_model.selectedIndexes():

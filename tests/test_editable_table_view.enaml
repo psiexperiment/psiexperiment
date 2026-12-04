@@ -1,0 +1,26 @@
+from enaml.widgets.api import Container
+
+from psi.core.enaml.api import ListDictTable
+
+
+enamldef TableView(Container):
+    '''
+    A table whose label and color overrides log each call.
+
+    The table's `calls` collects `(method, is_destroyed)` for every call, so a
+    test can check that nothing was called once the table was destroyed. The
+    overrides reach everything through `self`, so they don't fail on their
+    own if they are called then.
+    '''
+    alias table
+
+    ListDictTable: table:
+        attr calls = []
+        # Sized to its labels, so Qt asks for them as the widget goes away.
+        header_resize_mode = 'contents'
+        get_row_label => (row_index):
+            self.calls.append(('get_row_label', self.is_destroyed))
+            return 'row ' + str(row_index)
+        get_cell_color => (row_index, column_index):
+            self.calls.append(('get_cell_color', self.is_destroyed))
+            return 'red'

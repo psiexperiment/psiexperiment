@@ -1,0 +1,11 @@
+from enaml.core.api import Declarative
+
+
+enamldef Counter(Declarative):
+    '''
+    Counts the changes `refresh` is called with.
+    '''
+    attr count = 0
+
+    func refresh(change):
+        self.count += 1
