@@ -271,3 +271,20 @@ def test_start_output_delay_from_context(kwargs):
     np.testing.assert_array_equal(engine.written[:250], 0)
     np.testing.assert_array_equal(engine.written[250:350], 1)
     assert events[0] == ('q_start', 0.25)
+
+
+def test_continuous_output_with_token_is_not_ready_until_it_has_a_source():
+    # start_output builds the source from the token only when the output is
+    # not ready. ContinuousOutput used to be ready as soon as it had a token,
+    # so a token-driven background (e.g., psilbhb's NTD-gonogo-np) started
+    # with no source, and every sound card callback failed with
+    # "'NoneType' object has no attribute 'next'".
+    from enaml.core.declarative import Declarative
+    from psi.controller.api import ContinuousOutput
+
+    output = ContinuousOutput(name='background')
+    output.token = Declarative()
+    assert not output.is_ready()
+
+    output.source = SimpleNamespace(next=np.zeros)
+    assert output.is_ready()

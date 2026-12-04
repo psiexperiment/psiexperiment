@@ -620,8 +620,9 @@ class ContinuousOutput(AnalogOutputWithSource):
     def get_duration(self):
         return np.inf
 
-    def is_ready(self):
-        return self.token is not None
+    # `is_ready` is AnalogOutputWithSource's: the output has a source. Having
+    # a token is not enough, since `start_output` builds the source from the
+    # token only when the output is not ready.
 
 
 class ContinuousCallbackOutput(BaseAnalogOutput):
