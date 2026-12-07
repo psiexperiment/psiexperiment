@@ -26,7 +26,26 @@ def list_preferences(experiment, include_default=False):
     return sorted(Path(p) for p in matches)
 
 
-def load_icon():
+def load_icon(package='psi.experiment', path='psi-logo.png'):
+    '''
+    Load an image shipped in a package as an Enaml `Icon`, for window
+    branding.
+
+    Parameters
+    ----------
+    package : str
+        The package the image is in. Defaults to psi's own logo, so that
+        programs built on psi can load their icon (e.g., one made with
+        `psi.launcher.icons.make_icon`) the same way.
+    path : str
+        Path of the image within the package, with ``/`` between folders
+        (e.g., ``'icons/main-icon.png'``).
+
+    Returns
+    -------
+    icon : enaml Icon
+        The icon, or an empty one if the image can't be found.
+    '''
     # Use importlib.resources rather than a `__file__`-relative path so this
     # keeps working if psi is ever installed/accessed via a loader that
     # doesn't expose package contents as plain files on disk (e.g., a zipped
@@ -37,9 +56,10 @@ def load_icon():
     # fail soft: a missing window icon is cosmetic and shouldn't prevent the
     # app from starting.
     try:
-        data = resources.files('psi.experiment').joinpath('psi-logo.png').read_bytes()
+        data = resources.files(package).joinpath(*path.split('/')).read_bytes()
     except (FileNotFoundError, ModuleNotFoundError):
-        log.warning('Unable to load window icon psi-logo.png', exc_info=True)
+        log.warning('Unable to load window icon %s from %s', path, package,
+                    exc_info=True)
         return Icon(images=[])
     image = Image(data=data)
     icon_image = IconImage(image=image)
