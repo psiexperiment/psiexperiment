@@ -67,6 +67,24 @@ def call_on_gui_thread(fn):
     return result['value']
 
 
+def defer_to_gui_thread(fn, *args, **kwargs):
+    '''
+    Call `fn(*args, **kwargs)` on the GUI thread, without waiting for it.
+
+    The counterpart of `call_on_gui_thread` for updates the caller doesn't
+    need the result of, such as setting a member a widget is bound to, or
+    adding a row to a table, from an experiment action (which runs on
+    psi's control-dispatcher thread). Calls made this way run in the order
+    they were made, so updates arrive in sequence. On the GUI thread, or
+    with no GUI application running, `fn` is called directly.
+    '''
+    app = Application.instance()
+    if app is None or app.is_main_thread():
+        fn(*args, **kwargs)
+    else:
+        deferred_call(fn, *args, **kwargs)
+
+
 def rpc(plugin_name, method_name):
     '''Decorator to map an Enaml command handler to the plugin method'''
     def wrapper(event):

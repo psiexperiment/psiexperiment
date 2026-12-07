@@ -17,6 +17,7 @@ from enaml.qt.QtGui import QBrush
 
 from .event_filter import EventFilter
 from .util import make_color
+from psi.util import defer_to_gui_thread
 
 
 class QDelegate(QStyledItemDelegate):
@@ -638,6 +639,27 @@ class EditableTable(RawWidget):
         self._reset_model()
 
     def append_row(self, row):
+        '''
+        Add `row` to the end of the table. Safe to call from any thread.
+
+        Experiment actions (e.g., the event and trial logs, which add a row
+        for each event or trial) run on psi's control-dispatcher thread, but
+        the Qt model may only change on the GUI thread: changing it from
+        another one can corrupt memory and crash psi. From another thread,
+        the row is added on the GUI thread, without waiting for it, in the
+        order the rows were appended.
+        '''
+        defer_to_gui_thread(self._append_row, row)
+
+    def _append_row(self, row):
+        if self.is_destroyed:
+            # The experiment's window closed before this deferred row came
+            # through.
+            return
+        if self.model is None:
+            # Not shown yet; the model reads the data when it is created.
+            self.data.append(row)
+            return
         start_row = self.model.rowCount()
         end_row = start_row
         autoscroll = self.view.autoscroll()
