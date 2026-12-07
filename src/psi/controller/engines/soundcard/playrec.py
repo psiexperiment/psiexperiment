@@ -4,6 +4,7 @@ os.environ['SD_ENABLE_ASIO'] = '1'
 import logging
 log = logging.getLogger(__name__)
 
+import sys
 import threading
 from time import perf_counter
 
@@ -112,11 +113,24 @@ class BaseCallbackContext:
     The callback PortAudio calls with each block. Subclasses fill in
     `process`; `__call__` also records how the stream is keeping up (read by
     `SoundcardEngine.log_timing`; written on the audio thread).
+
+    If `process` raises, the error is logged and passed to `error_cb`, and
+    the stream is aborted. Left to propagate, sounddevice hands the error to
+    CFFI, which only prints it ("Exception ignored from cffi callback"), and
+    PortAudio calls back again, so it would be raised on every block.
     '''
 
     def __init__(self, fs=None):
         self.ao_s0 = 0
         self.ai_s0 = 0
+
+        #: Called on the audio thread with `sys.exc_info()` when `process`
+        #: raises (see `PlayRec`). Must not block.
+        self.error_cb = None
+        #: True once `process` has raised. PortAudio may call back a few
+        #: more times before the abort takes effect, and the error is
+        #: reported only once.
+        self.failed = False
 
         #: Sampling rate, needed to track the output lag (see
         #: `output_lag_floor`). None turns that off.
@@ -197,6 +211,8 @@ class BaseCallbackContext:
 
     def __call__(self, *args):
         # PortAudio passes the data array(s), then samples, time and status.
+        if self.failed:
+            raise sd.CallbackAbort
         start = perf_counter()
         if self._last_callback_start is not None:
             self.max_callback_gap = max(self.max_callback_gap,
@@ -205,7 +221,14 @@ class BaseCallbackContext:
         # Taken before `process` advances them.
         ao_s0, ai_s0 = self.ao_s0, self.ai_s0
         self.record_status(args[-1])
-        self.process(*args[:-1])
+        try:
+            self.process(*args[:-1])
+        except Exception:
+            self.failed = True
+            log.exception('Error in sound card callback. Aborting the stream.')
+            if self.error_cb is not None:
+                self.error_cb(sys.exc_info())
+            raise sd.CallbackAbort
         duration = perf_counter() - start
         self.max_callback_duration = max(self.max_callback_duration, duration)
         time = args[-2]
@@ -297,6 +320,9 @@ class PlayRec:
     blocksize : {None, int}
         Blocksize of read/write. Smaller blocksizes generally have better
         latency. Set to None to let PortAudio decide what's best.
+    error_cb : {None, callable}
+        Called on the audio thread with `sys.exc_info()` if `ai_cb` or `ao_cb`
+        raises. The stream is then aborted. The error is logged either way.
 
     All channel numbers are specified using 0 based numbering. To determine the
     channel number for RME devices, you can open up TotalMixFX and count from
@@ -304,7 +330,7 @@ class PlayRec:
     '''
 
     def __init__(self, fs, device, ai_channels=None, ao_channels=None,
-                 ai_cb=None, ao_cb=None, blocksize=4096):
+                 ai_cb=None, ao_cb=None, blocksize=4096, error_cb=None):
         self.fs = fs
         self.device = device
         self.ai_channels = ai_channels
@@ -312,6 +338,7 @@ class PlayRec:
         self.ai_cb = ai_cb
         self.ao_cb = ao_cb
         self.blocksize = blocksize
+        self.error_cb = error_cb
 
         log.warning('Requested device: %r', self.device)
         matches = [d for d in sd.query_devices() if d['name'] == self.device]
@@ -372,6 +399,7 @@ class PlayRec:
         log.warning('Opening stream with: %r', stream_kw)
         #: The callback context, which tracks xruns and output timing.
         self.callback = stream_kw['callback']
+        self.callback.error_cb = self.error_cb
         self.stream = call_on_gui_thread(
             lambda: stream_class(**stream_kw, finished_callback=self.event.set)
         )

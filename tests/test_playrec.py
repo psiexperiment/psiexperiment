@@ -1,4 +1,5 @@
 """Unit tests for psi.controller.engines.soundcard.playrec."""
+import sys
 from types import SimpleNamespace
 
 import numpy as np
@@ -180,6 +181,74 @@ def test_callback_record(monkeypatch, tmp_path):
     assert lines[0].startswith('# entered - current median 9.0')
     assert lines[1] == ','.join(playrec_module.CallbackRecord.columns)
     assert len(lines) == 4
+
+
+def test_callback_error_is_reported_and_aborts_the_stream():
+    # Left to propagate, sounddevice handed the error to CFFI, which only
+    # printed "Exception ignored from cffi callback", and the next block
+    # raised it again. psi never saw it, so the experiment kept running.
+    def ao_cb(offset, samples, buffer):
+        raise AttributeError("'NoneType' object has no attribute 'next'")
+
+    reported = []
+    context = playrec_module.PlayCallbackContext(ao_cb)
+    context.error_cb = reported.append
+    with pytest.raises(playrec_module.sd.CallbackAbort):
+        context(np.zeros((512, 1)), 512, _time(), _Status())
+    assert len(reported) == 1
+    exc_type, exc, tb = reported[0]
+    assert exc_type is AttributeError
+    assert tb is not None
+
+    # PortAudio can call back again before the abort takes effect. The
+    # error was reported (and its traceback printed) each time.
+    with pytest.raises(playrec_module.sd.CallbackAbort):
+        context(np.zeros((512, 1)), 512, _time(), _Status())
+    assert len(reported) == 1
+
+
+def test_callback_error_aborts_without_error_cb():
+    def ai_cb(offset, samples, data):
+        raise ValueError('bad block')
+
+    context = playrec_module.RecordCallbackContext(ai_cb)
+    indata = np.zeros((512, 1))
+    # The first input block is dropped (see _process_ai_firstcall).
+    context(indata, 512, _time(), _Status())
+    with pytest.raises(playrec_module.sd.CallbackAbort):
+        context(indata, 512, _time(), _Status())
+
+
+def test_playrec_passes_error_cb_to_the_callback(monkeypatch):
+    fake = _FakeSD()
+    monkeypatch.setattr(playrec_module, 'sd', fake)
+    monkeypatch.setattr(util_module, 'Application',
+                        SimpleNamespace(instance=lambda: None))
+
+    def error_cb(exc_info):
+        pass
+
+    playrec = playrec_module.PlayRec(
+        fs=96000, device='RME Babyface, ASIO', ai_channels=[0],
+        ai_cb=lambda *a: None, blocksize=4096, error_cb=error_cb,
+    )
+    assert playrec.callback.error_cb is error_cb
+    assert fake.opened['callback'] is playrec.callback
+
+
+def test_soundcard_engine_reports_stream_errors_to_psi(monkeypatch):
+    # psi's exception handler stops the experiment and shows the error. It
+    # must run on the GUI thread, not PortAudio's.
+    from psi.controller.engines import soundcard
+    calls = []
+    monkeypatch.setattr(soundcard, 'deferred_call',
+                        lambda f, *args: calls.append((f, args)))
+    try:
+        raise RuntimeError('boom')
+    except RuntimeError:
+        exc_info = sys.exc_info()
+    soundcard.report_stream_error(exc_info)
+    assert calls == [(sys.excepthook, exc_info)]
 
 
 def test_callback_record_keeps_the_most_recent():

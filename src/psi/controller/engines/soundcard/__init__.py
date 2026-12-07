@@ -99,16 +99,15 @@ class SDTimingMonitor(Thread):
         self.stop_requested.set()
 
 
-def halt_on_error(f):
-    def wrapper(self, *args, **kwargs):
-        try:
-            f(self, *args, **kwargs)
-        except Exception:
-            self._stream.stop()
-            # Be sure to raise the exception so it can be recaptured by our
-            # custom excepthook handler
-            raise
-    return wrapper
+def report_stream_error(exc_info):
+    '''
+    Hand an error raised in the sound card callback to psi's exception
+    handler, which stops the experiment and shows the error.
+
+    The callback runs on PortAudio's thread, and the handler has to run on
+    the GUI thread, as for `SDAIThread`. `PlayRec` aborts the stream.
+    '''
+    deferred_call(sys.excepthook, *exc_info)
 
 
 class SoundcardTimingMixin:
@@ -265,6 +264,7 @@ class SoundcardEngine(ChannelSliceCallbackMixin, Engine):
             'fs': self.fs,
             'device': self.device_name,
             'blocksize': self.blocksize,
+            'error_cb': report_stream_error,
         }
         if ai_channels:
             pr_kw['ai_channels'] = [c.channel for c in ai_channels]
