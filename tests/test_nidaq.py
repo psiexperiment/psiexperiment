@@ -2,7 +2,10 @@ import sys
 
 import pytest
 
-nidaq = pytest.importorskip('psi.controller.engines.nidaq')
+# PyDAQmx raises NotImplementedError, not ImportError, when the NI-DAQmx
+# driver isn't installed.
+nidaq = pytest.importorskip('psi.controller.engines.nidaq',
+                            exc_type=(ImportError, NotImplementedError))
 
 
 def test_hw_ao_helper_reports_errors_on_the_gui_thread(monkeypatch):
