@@ -5,8 +5,14 @@ on:
       - '[0-9].[0-9]+.[0-9]+'
 
 jobs:
+  # A version can't be published to PyPI twice, so a release is published
+  # only if lint and the tests pass on the tagged commit.
+  test:
+    uses: ./.github/workflows/test.yml
+
   pypi-publish:
     name: Build and publish Python distribution to PyPI
+    needs: test
     runs-on: ubuntu-latest
     environment:
       name: pypi
