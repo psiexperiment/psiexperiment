@@ -46,6 +46,60 @@ def test_find_outputs_duplicate_name_raises(ao_channel):
         find_outputs({'speaker': ao_channel}, point)
 
 
+################################################################################
+# Inputs: duplicate names and replacements
+################################################################################
+def _rig(ai_channel):
+    '''
+    The IO manifest's extension, declaring the engine with an input named
+    after its channel, and a processed input nested in that one.
+    '''
+    from enaml.workbench.api import Extension
+    from psi.controller.api import ContinuousInput, IIRFilter
+    rig = Extension(id='rig.io')
+    ai_channel.engine.set_parent(rig)
+    raw = ContinuousInput(name='ai', parent=ai_channel)
+    filtered = IIRFilter(name='ai_filtered', parent=raw)
+    return raw, filtered
+
+
+def _paradigm(**kwargs):
+    from enaml.workbench.api import Extension
+    from psi.controller.api import ContinuousInput
+    paradigm = Extension(id='paradigm.io')
+    i = ContinuousInput(name='ai', source_name='hw_ai::ai', parent=paradigm,
+                        **kwargs)
+    return paradigm, i
+
+
+def test_find_inputs_duplicate_names_both_sources(ai_channel):
+    from psi.controller.io_manager import find_inputs
+    _rig(ai_channel)
+    paradigm, _ = _paradigm()
+    with pytest.raises(ValueError) as exc:
+        find_inputs({'hw_ai::ai': ai_channel}, _fake_point(paradigm))
+    mesg = str(exc.value)
+    assert 'More than one input named "ai"' in mesg
+    assert '"rig.io"' in mesg and '"paradigm.io"' in mesg
+
+
+def test_find_inputs_replaces_input_and_nested_inputs(ai_channel):
+    from psi.controller.io_manager import find_inputs
+    raw, filtered = _rig(ai_channel)
+    paradigm, i = _paradigm(replaces=True)
+    inputs = find_inputs({'hw_ai::ai': ai_channel}, _fake_point(paradigm))
+    assert inputs == {'ai': i}
+
+
+def test_find_inputs_two_replacements_raise(ai_channel):
+    from psi.controller.io_manager import find_inputs
+    _rig(ai_channel)
+    p1, _ = _paradigm(replaces=True)
+    p2, _ = _paradigm(replaces=True)
+    with pytest.raises(ValueError, match='More than one input named "ai"'):
+        find_inputs({'hw_ai::ai': ai_channel}, _fake_point(p1, p2))
+
+
 class _RecordingEngine(NullEngine):
     '''NullEngine that records lifecycle calls into a shared journal.'''
 

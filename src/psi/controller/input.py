@@ -48,6 +48,14 @@ class Input(PSIContribution):
     #: used, the controller will skip the input.
     force_active = d_(Bool(False)).tag(metadata=True)
 
+    #: If True, this input takes the place of any other input with the same
+    #: name, and of the inputs nested in that one. For an experiment that
+    #: needs an input of a particular name and does not know whether the IO
+    #: manifest it runs with already declares one (e.g., cftscal records
+    #: each channel to an input named after the channel). Input names must
+    #: otherwise be unique.
+    replaces = d_(Bool(False))
+
     source_name = d_(Str()).tag(metadata=True)
 
     #: Source that input receives data from.

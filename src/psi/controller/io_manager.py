@@ -22,25 +22,51 @@ def get_obj(o, klass):
 
 
 general_error = '''
-More than one {obj_type} named "{name}"
+More than one {obj_type} named "{name}"{sources}
 
-To fix this, please review the IO manifest (i.e., hardware configuration) you
-selected and verify that all {obj_type}s have unique names.
+{obj_type_cap} names must be unique across the IO manifest (i.e., hardware
+configuration) and the experiment's own manifests, so rename one of them.
 '''
 
 
+def declared_by(obj):
+    '''
+    Id of the extension that declares `obj` (e.g., the IO manifest's, or a
+    paradigm's), or None if it isn't declared in one.
+    '''
+    node = obj
+    while node is not None:
+        if isinstance(node, Extension):
+            return node.id
+        node = getattr(node, 'parent', None)
+    return None
+
+
 class ErrorDict(dict):
+    '''
+    Dictionary that refuses a second item with the same key, naming where
+    both were declared.
+    '''
 
     def __init__(self, obj_type, *args, **kwargs):
         self.obj_type = obj_type
         super().__init__(*args, **kwargs)
 
-
     def __setitem__(self, key, value):
         if key in self:
-            mesg = general_error.format(obj_type=self.obj_type, name=key)
-            raise ValueError(mesg)
+            raise ValueError(duplicate_error(self.obj_type, key, self[key],
+                                             value))
         return super().__setitem__(key, value)
+
+
+def duplicate_error(obj_type, name, *objs):
+    sources = [declared_by(o) for o in objs]
+    if all(sources):
+        sources = ', declared by ' + ' and by '.join(f'"{s}"' for s in sources)
+    else:
+        sources = ''
+    return general_error.format(obj_type=obj_type, name=name, sources=sources,
+                                obj_type_cap=obj_type.capitalize())
 
 
 def find_engines(point):
@@ -99,22 +125,44 @@ def find_outputs(channels, point):
 
 
 def find_inputs(channels, point):
-    inputs = ErrorDict('input')
+    found = []
 
-    # Find all the outputs already connected to a channel
+    # Find all the inputs already connected to a channel
     for c in channels.values():
         if isinstance(c, InputMixin):
             for i in c.children:
-                for ci in get_obj(i, Input):
-                    inputs[ci.name] = ci
+                found.extend(get_obj(i, Input))
 
     for extension in point.extensions:
         for i in extension.get_children(Input):
             # Recurse through input tree. Currently we assume that
             # inputs can be nested/hierarchial while outputs are not.
-            for ci in get_obj(i, Input):
-                inputs[ci.name] = ci
+            found.extend(get_obj(i, Input))
 
+    # An input with `replaces` set takes the place of any other input with
+    # its name, together with the inputs nested in that one (which process
+    # its data). The replaced inputs are never connected, so they stay idle.
+    replacing = {}
+    for i in found:
+        if i.replaces:
+            if i.name in replacing:
+                raise ValueError(duplicate_error('input', i.name,
+                                                 replacing[i.name], i))
+            replacing[i.name] = i
+    dropped = set()
+    for i in found:
+        if i.name in replacing and i is not replacing[i.name]:
+            removed = get_obj(i, Input)
+            log.info('Input %s declared by %s is replaced by the one declared '
+                     'by %s%s', i.name, declared_by(i),
+                     declared_by(replacing[i.name]),
+                     ''.join(f'; dropping {r.name}' for r in removed[1:]))
+            dropped.update(removed)
+
+    inputs = ErrorDict('input')
+    for i in found:
+        if i not in dropped:
+            inputs[i.name] = i
     return inputs
 
 
