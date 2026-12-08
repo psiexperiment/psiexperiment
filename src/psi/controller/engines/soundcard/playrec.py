@@ -228,7 +228,8 @@ class BaseCallbackContext:
             log.exception('Error in sound card callback. Aborting the stream.')
             if self.error_cb is not None:
                 self.error_cb(sys.exc_info())
-            raise sd.CallbackAbort
+            # Already logged and reported; sounddevice catches the abort.
+            raise sd.CallbackAbort from None
         duration = perf_counter() - start
         self.max_callback_duration = max(self.max_callback_duration, duration)
         time = args[-2]
