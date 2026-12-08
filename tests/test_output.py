@@ -87,6 +87,27 @@ def test_epoch_output_buffer(epoch_output, tb1):
         epoch_output.get_samples(3000, 1000, out)
 
 
+def test_epoch_output_skips_request_ending_at_offset(epoch_output):
+    '''
+    A request that ends where the output has reached (e.g., another output on
+    the channel starts and rewrites the buffer up to its end) asks the source
+    for nothing: some sources, such as FIR noise, fail on a request for no
+    samples.
+    '''
+    from psiaudio.stim import BandlimitedFIRNoiseFactory
+    noise = BandlimitedFIRNoiseFactory(
+        fs=epoch_output.fs, fl=100, fh=200, level=0, ntaps=101, seed=1,
+        calibration=epoch_output.calibration)
+    epoch_output.source = noise
+    epoch_output.activate(0)
+    out = np.zeros(1000)
+    epoch_output.get_samples(0, 1000, out)
+    out = np.zeros(500)
+    epoch_output.get_samples(500, 500, out)
+    assert np.all(out == 0)
+    assert epoch_output._offset == 1000
+
+
 # -------- NullOutput --------
 
 def test_null_output_writes_zeros(ao_channel):

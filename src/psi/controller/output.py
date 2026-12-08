@@ -324,9 +324,11 @@ class BaseAnalogOutput(HardwareOutput):
         if samples == 0:
             # Not sure if we ever see this, but just in case.
             return
-        if (offset + samples) < self._offset:
-            # All samples occur before the output is supposed to start. Do
-            # nothing. 
+        if (offset + samples) <= self._offset:
+            # All samples occur before the output is supposed to start, or
+            # were already generated (e.g., another output on the channel
+            # rewrites the buffer up to where this one has reached). Do
+            # nothing: a source may not accept a request for no samples.
             return
         if offset > self._offset:
             raise ValueError(self._missed_message(offset))
