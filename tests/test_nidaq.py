@@ -32,6 +32,16 @@ def test_ao_channel_max_range_is_ni_full_scale():
     assert channel.max_range == (-10.0, 10.0)
 
 
+def test_ao_channel_expected_range_defaults_to_full_scale():
+    # setup_hw_ao unpacks it for every channel; an IO manifest that left it
+    # out used to fail at configure_engines.
+    channel = nidaq.NIDAQHardwareAOChannel()
+    assert channel.expected_range == (-10.0, 10.0)
+    # A manifest can still narrow it.
+    channel = nidaq.NIDAQHardwareAOChannel(expected_range=(-1, 1))
+    assert channel.expected_range == (-1, 1)
+
+
 def test_ao_channel_refuses_expected_range_beyond_full_scale():
     channel = nidaq.NIDAQHardwareAOChannel()
     with pytest.raises(ValueError):

@@ -247,6 +247,12 @@ class NIDAQHardwareAOChannel(NIDAQGeneralMixin, NIDAQTimingMixin,
     #: it. Set it lower in the IO manifest for a device with a smaller range.
     max_range = set_default((-10.0, 10.0))
 
+    #: The voltage range DAQmx configures the output for. Defaults to full
+    #: scale, as for `NIDAQHardwareAIChannel`: `setup_hw_ao` needs one, and
+    #: an IO manifest that left it out failed at configure_engines with "not
+    #: enough values to unpack".
+    expected_range = set_default((-10.0, 10.0))
+
     #: Terminal mode
     terminal_mode = d_(Enum(*TERMINAL_MODES)).tag(metadata=True)
 
