@@ -61,6 +61,30 @@ def load_items(output, block):
     return parameters
 
 
+def context_name(output, block, parameter):
+    '''
+    Name of the context item for `parameter` of `block` when the token is
+    assigned to `output` (see `load_items`).
+    '''
+    return f'{output.name}_{block.name}_{parameter.name}'
+
+
+def level_context_names(output, block):
+    '''
+    Names of the context items for the levels (`LevelParameter`) in the block
+    hierarchy of a token assigned to `output`, except those the blocks fix
+    (their `values`). E.g., for a paradigm that sets the level of whatever
+    token is selected with an `Expression`.
+    '''
+    if block is None:
+        return []
+    names = [context_name(output, block, p) for p in block.parameters
+             if isinstance(p, LevelParameter) and p.name not in block.values]
+    for b in block.blocks:
+        names.extend(level_context_names(output, b))
+    return names
+
+
 def _load_block_items(output, block):
     from .output import ContinuousOutput
     scope = 'experiment' if isinstance(output, ContinuousOutput) else 'trial'
@@ -69,8 +93,7 @@ def _load_block_items(output, block):
     parameters = []
     for parameter in block.parameters:
         new_parameter = copy.copy(parameter)
-        new_parameter.name = '{}_{}_{}' \
-            .format(output.name, block.name, parameter.name)
+        new_parameter.name = context_name(output, block, parameter)
         if isinstance(parameter, LevelParameter):
             # The label is built from the quantity and unit (which can change
             # once the output's calibration is known).

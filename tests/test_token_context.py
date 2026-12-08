@@ -234,3 +234,23 @@ def test_level_unit_does_not_relabel_other_items(output, tone_burst):
     before = items['target_tone_frequency'].label
     output.level_unit = 'dB re 1 Vrms'
     assert items['target_tone_frequency'].label == before
+
+
+def test_level_context_names(output, tone_burst):
+    '''
+    The names of the token's level items, as `load_items` names them.
+    '''
+    from psi.context.api import LevelParameter
+    from psi.controller.token_context import level_context_names
+    assert level_context_names(output, tone_burst) == ['target_tone_level']
+    levels = [n for n, p in items_by_name(output, tone_burst).items()
+              if isinstance(p, LevelParameter)]
+    assert levels == ['target_tone_level']
+    assert level_context_names(output, None) == []
+
+
+def test_level_context_names_skips_fixed_levels(output):
+    from psi.controller.token_context import level_context_names
+    token = Cos2Envelope(name='tone_burst')
+    Tone(parent=token, values={'level': 60})
+    assert level_context_names(output, token) == []
